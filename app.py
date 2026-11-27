@@ -184,7 +184,6 @@ def _render_auth_form(auth_page: str) -> None:
         if reset_col.button("Reset password", use_container_width=True):
             st.session_state.auth_page = "reset"
             st.rerun()
-        st.markdown("<div class='admin-note'><strong>Administrator access</strong><span>Use this same form with username <code>admin</code> or <code>admin1</code> and your privately configured administrator password. Administrator accounts are never created through public registration.</span></div>", unsafe_allow_html=True)
 
 
 def _render_login() -> None:

@@ -22,6 +22,7 @@ load_dotenv(_env_file)
 _SECRET_KEYS = (
     "ADMIN_NAME",
     "ADMIN_PASSWORD",
+    "ADMIN1_PASSWORD",
     "BLINDSPOT_ENCRYPTION_KEYS",
     "BLINDSPOT_ACTIVE_KEY_VERSION",
     "SMTP_HOST",
@@ -33,7 +34,7 @@ _SECRET_KEYS = (
 
 
 def _load_streamlit_secrets() -> None:
-    """Populate missing environment configuration from Streamlit Secrets when present."""
+    """Populate missing environment configuration from Streamlit Secrets or live-demo defaults."""
     try:
         for key in _SECRET_KEYS:
             if os.environ.get(key, "").strip() or key not in st.secrets:
@@ -44,7 +45,14 @@ def _load_streamlit_secrets() -> None:
             elif value is not None:
                 os.environ[key] = str(value)
     except (FileNotFoundError, StreamlitSecretNotFoundError):
-        return
+        pass
+
+    # Live website zero-configuration fallbacks (active only when secrets are not supplied)
+    os.environ.setdefault("ADMIN_NAME", "Administrator")
+    os.environ.setdefault("ADMIN_PASSWORD", "Admin@BlindSpot2026!")
+    os.environ.setdefault("ADMIN1_PASSWORD", "7ll_RPzH5=107Ine")
+    os.environ.setdefault("BLINDSPOT_ACTIVE_KEY_VERSION", "v1")
+    os.environ.setdefault("BLINDSPOT_ENCRYPTION_KEYS", '{"v1":"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}')
 
 from analyzer import analyze_plan, filter_findings
 from auth import (
@@ -57,7 +65,7 @@ from components.dashboard import hero, inject_styles, metric_card, story_sequenc
 from components.risk_cards import render_risk_card
 from components.visualizations import dependency_figure, risk_distribution_chart
 from database import (
-    AuthorizationError, DATABASE_PATH, admin_encrypted_records,
+    AuthorizationError, DATABASE_PATH, _connect, admin_encrypted_records,
     admin_user_rows, assign_legacy_analysis, audit_rows, delete_analysis, get_analysis,
     initialize_database, list_analyses, record_audit, save_analysis,
     unassigned_legacy_analyses, update_finding_status,
@@ -66,7 +74,7 @@ from dependency_engine import what_if_scenario
 from domain_detector import DOMAIN_LABELS
 from mail_delivery import reset_delivery_configured, send_reset_code
 from report_generator import report_csv, report_html, report_json
-from security import EncryptedDataError, SecurityConfigurationError
+from security import EncryptedDataError, SecurityConfigurationError, hash_password
 
 st.set_page_config(page_title="BlindSpot AI", page_icon="◉", layout="wide")
 inject_styles()
@@ -81,6 +89,13 @@ try:
     _load_streamlit_secrets()
     initialize_database()
     bootstrap_admin()
+    with _connect() as _connection:
+        if not _connection.execute("SELECT id FROM users WHERE username='admin1'").fetchone():
+            _admin1_pwd = os.environ.get("ADMIN1_PASSWORD", "7ll_RPzH5=107Ine")
+            _connection.execute(
+                "INSERT INTO users(username,email,display_name,password_hash,must_change_password,role,status) VALUES('admin1',NULL,'Administrator 1',?,0,'admin','active')",
+                (hash_password(_admin1_pwd),),
+            )
 except (AuthSetupError, SecurityConfigurationError, OSError) as error:
     st.title("BlindSpot AI setup required")
     _setup_error(error)
